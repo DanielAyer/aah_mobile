@@ -1,24 +1,23 @@
 ---
-component: phone
+component: aah_mobile
 contract: 1
 needs: switchboard-at-home@1, sah-agents@1
 updated: 2026-12-27
 ---
-# Phone app (Android): development context
+# aah_mobile (the phone app): development context
 
-**Start here.** Clone `stt-tts`, `switchboard-at-home`, `sah-agents` and `agents_at_home` from github.com/DanielAyer side by side. Run `python3 agents_at_home/dev/devctx.py load phone` and read its output. It includes this file and the working rules.
+**Start here.** Clone `agents_at_home` from github.com/DanielAyer, then the other repos listed in its `dev/system.md`, all side by side. Run `python3 agents_at_home/dev/devctx.py load aah_mobile` and read its output. It includes this file and the working rules.
 
-The app is "Agents-At-Home (AAH)", in `switchboard-at-home/android/`.
+On the phone the app is called "Agents-At-Home (AAH)". Until 2026-12-27 it lived in switchboard-at-home under `android/`; its history came with it.
 
 ## 1. Now
 
 - **Goal:** settle the app after the memo and inbox release, and confirm the mic fix on a real phone.
 - **In progress:** nothing.
 - **Next:**
-  1. Build the current version and check that the mic indicator goes off after closing a session and after recording a memo. The fix (`2d56748`) hasn't been tried on a device.
+  1. Build from this repo for the first time and check that the mic indicator goes off after closing a session and after recording a memo. The mic fix of 2026-12-18 hasn't been tried on a device.
   2. Test memos end to end: record offline, reconnect, simon gets them in order; reorder, schedule, delete.
   3. Test messages while idle: chime, then tap to play.
-  4. Update `README.md`: it gives the old 1.2 s silence default (it's 2 s) and doesn't cover Memos or Messages. A comment in `app/build.gradle.kts` also says Zenoh 1.10.x above the 1.9.0 line.
 
 ## 2. Contract
 
@@ -103,9 +102,9 @@ All in `app/src/main/java/io/github/danielayer/stttts/terminal/`.
 
 ## 6. Build, test, deliver
 
-- Open `android/` in Android Studio with its **embedded JDK**. If Studio's JDK is newer than 23, use 21: Gradle 8.10.2 can't run on 25. Then press Run.
+- Open the repo folder in Android Studio with its **embedded JDK**. If Studio's JDK is newer than 23, use 21: Gradle 8.10.2 can't run on 25. Then press Run.
 - There are no automated tests. Claude's workspace has no Android SDK either, so **code arrives uncompiled** and the Studio build is its first check.
-- When clearing the repo to unzip an update, keep `.git`, `android/.idea/`, `android/.gradle/` and `android/local.properties`.
+- When clearing the repo to unzip an update, keep `.git`, `.idea/`, `.gradle/` and `local.properties`.
 
 ## 7. Decisions
 
@@ -113,6 +112,8 @@ All in `app/src/main/java/io/github/danielayer/stttts/terminal/`.
 - **Memos always go to simon,** who holds them and asks, rather than routing them blindly.
 - **A memo counts as sent only on `delivered`.**
 - **Silence is 2 s,** to match the trunk hub.
+- **Its own repo, sharing no code with the trunk hub.** Only messages connect them, so `Protocol.kt` repeats what `protocol.py` defines, and the switchboard-at-home contract keeps the two in step.
+- **The app ID and package keep their old name** (`io.github.danielayer.stttts.terminal`). Changing the ID would make it a new app, and settings and unsent memos would be lost.
 - **One button:** tap opens a session, tap closes it, whatever it's doing.
 - Studio's own files aren't committed, to keep the repo generic.
 

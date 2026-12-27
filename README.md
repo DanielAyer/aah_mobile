@@ -1,6 +1,6 @@
-# Agents-At-Home (AAH) phone app (Android)
+# aah_mobile: the Agents-At-Home (AAH) phone app (Android)
 
-A test jig for the switchboard-at-home trunk. The phone registers as an audio app, lists the other registered apps, and lets you talk to one with a single button. Built with Kotlin and Jetpack Compose. Zenoh comes from `org.eclipse.zenoh:zenoh-kotlin-android:1.9.0`, which talks to zenohd 1.10.2 fine.
+The phone end of Agents-At-Home, on the [switchboard-at-home](https://github.com/DanielAyer/switchboard-at-home) trunk. The phone registers as an audio app, lists the other registered apps, and lets you talk to one with a single button. Built with Kotlin and Jetpack Compose. Zenoh comes from `org.eclipse.zenoh:zenoh-kotlin-android:1.9.0`, which talks to zenohd 1.10.2 fine.
 
 **Why 1.9.0:** 1.10.1 switched to a new native layer (`libzenoh_flat_jni.so`) that crashes on Android as soon as a message arrives. Its native threads look up `io.zenoh.jni.pubsub.EntityGlobalId` and can't see the app's classes. Check for a fixed 1.10.x release before moving up. On phones with 16 KB memory pages, Android warns that 1.9.0's `libzenoh_jni.so` isn't 16 KB aligned. It still runs, but the Play Store would reject it.
 
@@ -8,7 +8,7 @@ A test jig for the switchboard-at-home trunk. The phone registers as an audio ap
 
 You need Android Studio (it bundles JDK 17) and a phone on **Android 11 or later**, because zenoh-kotlin requires API 30.
 
-1. In Android Studio, choose **Open** and pick this `android/` folder. Let Gradle sync.
+1. In Android Studio, choose **Open** and pick this repo's folder. Let Gradle sync.
 2. Turn on USB debugging on the phone, plug it in, and press **Run**.
 
 ## Use
@@ -28,13 +28,19 @@ A session runs in a loop:
 | Phase | What happens |
 |---|---|
 | Listening | The mic is open and waiting for speech. Speech starts when the mic level crosses the threshold. |
-| Hearing you | Frames stream to SaH, with 300 ms of pre-roll. The turn ends after the silence setting (1.2 s by default), or at 30 s. |
+| Hearing you | Frames stream to SaH, with 300 ms of pre-roll. The turn ends after the silence setting (2 s by default), or at 30 s. |
 | Waiting for reply | The mic is closed. If nothing comes back within 30 s, or SaH reports that it heard nothing, the app goes back to Listening. |
 | Playing reply | The reply plays in the sender's voice. When it finishes, the mic reopens and the app is Listening again. |
 
 The mic level is shown next to the threshold setting. Set the threshold above the level you see while you're quiet and below the level while you talk. Both settings are remembered.
 
 The mic uses `VOICE_COMMUNICATION`, so the phone's echo canceller and noise suppressor are on. The screen stays on during a session.
+
+## Memos and messages
+
+**Memos (works offline).** The Memos tab records voice memos whenever you like, connected or not. They're kept on the phone in a queue you can play, reorder (▲▼, or "Sort by time"), schedule ("Time": not before a date and time; "Now" clears it) and delete. While connected, due memos go to simon one at a time, in order, each marked `spool=true` with `recorded_at`; a memo leaves the queue only once SaH confirms delivery. SaH passes memos through whole: no "computer" commands, no 2-second cut-off, up to 10 minutes. A memo with no speech in it is kept and marked, not resent.
+
+**Messages while idle.** With no session open, the app stays connected: a message from an agent chimes and waits in the Messages tab; tap ▶ to play it. If the phone is offline altogether, agents' replies go to simon, who keeps them for you and tells you when you're back.
 
 ## How it maps to the protocol
 
@@ -45,9 +51,9 @@ The mic uses `VOICE_COMMUNICATION`, so the phone's echo canceller and noise supp
 | query `<root>/directory` | `Trunk.directory` |
 | 640-byte frames on `keys.publisher`, metadata in the attachment, `end: true` on the last frame | `TerminalViewModel.onFrame` → `Trunk.sendFrame` |
 | reply audio, with `text` on each sentence's first chunk, and the end frame | `Trunk.onSample` → `Speaker` |
-| SaH notices (`transcribed`, `delivered`, `error`, `shutdown`) from sender `stt-tts` | `TerminalViewModel.onNotice` |
+| SaH notices (`transcribed`, `delivered`, `error`, `ended`, `shutdown`) from sender `stt-tts` | `TerminalViewModel.onNotice` |
 
-The steps run in the same order as `TrunkApp` in `switchboard_at_home/client.py`.
+The steps run in the same order as `TrunkApp` in switchboard-at-home's `switchboard_at_home/client.py`.
 
 ## Not yet
 

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "aah-phone"
+rootProject.name = "aah_mobile"
 include(":app")
