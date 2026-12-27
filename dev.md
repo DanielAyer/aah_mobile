@@ -1,12 +1,12 @@
 ---
 component: aah_mobile
 contract: 1
-needs: switchboard-at-home@1, sah-agents@1
+needs: switchboard-at-home@1, sah-agents@2
 updated: 2026-12-27
 ---
 # aah_mobile (the phone app): development context
 
-**Start here.** Clone `agents_at_home` from github.com/DanielAyer, then the other repos listed in its `dev/system.md`, all side by side. Run `python3 agents_at_home/dev/devctx.py load aah_mobile` and read its output. It includes this file and the working rules.
+**Start here.** Clone `at_home` from github.com/DanielAyer, then the other repos listed in its `dev/system.md`, all side by side. Run `python3 at_home/dev/devctx.py load aah_mobile` and read its output. It includes this file and the working rules.
 
 On the phone the app is called "Agents-At-Home (AAH)". Until 2026-12-27 it lived in switchboard-at-home under `android/`; its history came with it.
 
