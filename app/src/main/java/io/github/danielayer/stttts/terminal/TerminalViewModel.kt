@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
 import java.util.Date
@@ -64,7 +65,8 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_TURN_MS = 30_000L
         const val REPLY_TIMEOUT_MS = 30_000L
         const val MEMO_TO = "simon"           // memos go to simon, who keeps them for you
-        const val MEMO_CONFIRM_MS = 60_000L   // wait this long for SaH to say a memo arrived
+        const val MEMO_CONFIRM_MS = 60_000L   // wait this long, plus the memo's length, for SaH's answer
+        const val MAX_MEMO_MS = 590_000L      // SaH cuts a memo at 10 minutes; stop just short of it
         const val OUTBOX_CHECK_MS = 15_000L   // how often to look for due memos while connected
     }
 
@@ -81,8 +83,7 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
     // --- memos (outbox) and messages that arrive while idle (inbox) ---------------------
     private val outbox = Outbox(File(app.filesDir, "outbox"))
     private val memoMic = Mic(::onMemoFrame)
-    private val memoBuf = ByteArrayOutputStream()
-    private var memoStart = 0L
+    @Volatile private var memoRec: Recording? = null
     private var flushJob: Job? = null
     private val sending = ConcurrentHashMap<String, CompletableDeferred<String>>()   // turn -> outcome
     private val pendingAudio = ConcurrentHashMap<String, ByteArrayOutputStream>()     // from -> pcm
@@ -91,7 +92,13 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
     private val inboxAudio = ConcurrentHashMap<String, Pair<ByteArray, Int>>()       // id -> pcm, rate
     private val chime by lazy { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
 
-    init { _ui.update { it.copy(memos = outbox.list()) } }
+    private val clock = SimpleDateFormat("HH:mm:ss", Locale.US)   // before init, which logs
+
+    init {
+        val recovered = try { outbox.recover().size } catch (e: Exception) { log("outbox: ${e.message}"); 0 }
+        _ui.update { it.copy(memos = outbox.list()) }
+        if (recovered > 0) log("kept $recovered memo(s) cut off when the app closed")
+    }
 
     /** Silence that ends a turn: 2 s. Moves an older saved value (5 s, from the "process"
      *  days) to 2 s once; after that, whatever you set stays. */
@@ -357,26 +364,53 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
     /** Record a memo, or stop and keep it. Works offline. Caller holds RECORD_AUDIO. */
     fun toggleMemo() = io("memo") {
         if (_ui.value.recording) {
-            memoMic.stop()
-            val pcm = synchronized(memoBuf) { memoBuf.toByteArray().also { memoBuf.reset() } }
-            _ui.update { it.copy(recording = false, recordingMs = 0) }
-            if (pcm.size < Protocol.FRAME_BYTES * 10) { log("memo too short; not kept"); return@io }
-            val memo = outbox.add(pcm, memoStart)
-            refreshMemos()
-            log("memo kept (${memo.durationMs / 1000} s)")
-            if (trunk != null) startOutbox()
+            memoRec?.let { finishMemo(it) }
             return@io
         }
         if (phase != Phase.OFF) error("Close the session first")
-        synchronized(memoBuf) { memoBuf.reset() }
-        memoStart = System.currentTimeMillis()
-        memoMic.start()
+        val rec = outbox.startRecording(System.currentTimeMillis())
+        memoRec = rec
         _ui.update { it.copy(recording = true, recordingMs = 0) }
+        try {
+            memoMic.start()
+        } catch (e: Exception) {
+            finishMemo(rec)
+            throw e
+        }
+    }
+
+    /** Stop recording and queue the memo. Does nothing if this recording is already finished. */
+    private fun finishMemo(rec: Recording, why: String? = null) {
+        synchronized(rec) {
+            if (memoRec !== rec) return
+            memoRec = null
+        }
+        memoMic.stop()
+        _ui.update { it.copy(recording = false, recordingMs = 0) }
+        val memo = outbox.finish(rec)
+        refreshMemos()
+        log(if (memo == null) "memo too short; not kept" else "memo kept (${memo.durationMs / 1000} s)")
+        if (why != null) {
+            chime?.startTone(ToneGenerator.TONE_PROP_ACK, 250)
+            _ui.update { it.copy(error = why) }
+        }
+        if (memo != null && trunk != null) startOutbox()
     }
 
     private fun onMemoFrame(frame: ByteArray) {
-        val size = synchronized(memoBuf) { memoBuf.write(frame); memoBuf.size() }
-        val ms = size / 2 * 1000L / Protocol.AUDIO_IN_RATE
+        val rec = memoRec ?: return
+        try {
+            rec.write(frame)
+        } catch (e: IOException) {
+            // From another thread: finishing waits for this one to end.
+            io("memo") { finishMemo(rec, "Recording stopped: ${e.message}. What was stored is kept.") }
+            return
+        }
+        val ms = rec.size / 2 * 1000L / Protocol.AUDIO_IN_RATE
+        if (ms >= MAX_MEMO_MS) {
+            io("memo") { finishMemo(rec, "Memo stopped and kept: that's the longest one simon can take. Record another to go on.") }
+            return
+        }
         if (ms / 1000 != _ui.value.recordingMs / 1000) _ui.update { it.copy(recordingMs = ms) }
     }
 
@@ -424,7 +458,7 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
                     off += n
                 }
                 t.sendFrame(MEMO_TO, turnId, seq, ByteArray(0), true, extra)
-                when (val outcome = withTimeoutOrNull(MEMO_CONFIRM_MS) { done.await() }) {
+                when (val outcome = withTimeoutOrNull(MEMO_CONFIRM_MS + memo.durationMs) { done.await() }) {
                     "delivered" -> { outbox.remove(memo.id); log("memo sent to $MEMO_TO") }
                     "empty" -> { outbox.hold(memo.id); log("memo: no speech heard; kept, not sent") }
                     null -> { log("memo: no answer from SaH; will retry"); return }
@@ -473,7 +507,6 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
     private fun defaultName(): String =
         ("phone-" + Build.MODEL.lowercase().replace(Regex("[^a-z0-9]+"), "-")).trim('-').take(32)
 
-    private val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
     private fun log(line: String) =
         _ui.update { it.copy(log = (listOf("${clock.format(Date())}  $line") + it.log).take(60)) }
 
@@ -495,6 +528,7 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
         phase = Phase.OFF
         mic.stop()
         memoMic.stop()
+        memoRec?.let { runCatching { outbox.finish(it) } }
         chime?.release()
         speaker.release()
         trunk?.close()

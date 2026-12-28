@@ -38,7 +38,7 @@ The mic uses `VOICE_COMMUNICATION`, so the phone's echo canceller and noise supp
 
 ## Memos and messages
 
-**Memos (works offline).** The Memos tab records voice memos whenever you like, connected or not. They're kept on the phone in a queue you can play, reorder (▲▼, or "Sort by time"), schedule ("Time": not before a date and time; "Now" clears it) and delete. While connected, due memos go to simon one at a time, in order, each marked `spool=true` with `recorded_at`; a memo leaves the queue only once SaH confirms delivery. SaH passes memos through whole: no "computer" commands, no 2-second cut-off, up to 10 minutes. A memo with no speech in it is kept and marked, not resent.
+**Memos (works offline).** The Memos tab records voice memos whenever you like, connected or not. They're saved as you speak, so a memo survives the app being closed, and recording stops with a chime at 9 min 50 s. They're kept on the phone in a queue you can play, reorder (▲▼, or "Sort by time"), schedule ("Time": not before a date and time; "Now" clears it) and delete. While connected, due memos go to simon one at a time, in order, each marked `spool=true` with `recorded_at`; a memo leaves the queue only once SaH confirms delivery. SaH passes memos through whole: no "computer" commands, no 2-second cut-off, up to 10 minutes. A memo with no speech in it is kept and marked, not resent.
 
 **Messages while idle.** With no session open, the app stays connected: a message from an agent chimes and waits in the Messages tab; tap ▶ to play it. If the phone is offline altogether, agents' replies go to simon, who keeps them for you and tells you when you're back.
 
